@@ -1,0 +1,19 @@
+# Image gop 3 module AI HireLens lam Custom Template may GPU thue (ckey)
+# Nen CUDA 12.9 Ubuntu 24.04, PyTorch cu128 (Blackwell), llama.cpp arch 120
+FROM nvidia/cuda:12.9.1-devel-ubuntu24.04
+ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv python3-dev python3-pip git curl build-essential cmake postgresql postgresql-contrib postgresql-server-dev-16 libgomp1 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN git clone --branch v0.8.1 --depth 1 https://github.com/pgvector/pgvector.git /tmp/pgvector && cd /tmp/pgvector && make -j"$(nproc)" && make install && rm -rf /tmp/pgvector
+WORKDIR /root
+RUN python3 -m venv /root/venvs/m1 && python3 -m venv /root/venvs/m2 && python3 -m venv /root/venvs/m3
+RUN /root/venvs/m3/bin/pip install --upgrade pip && /root/venvs/m3/bin/pip install torch --index-url https://download.pytorch.org/whl/cu128
+RUN /root/venvs/m2/bin/pip install --upgrade pip && /root/venvs/m2/bin/pip install torch --index-url https://download.pytorch.org/whl/cu128
+RUN CMAKE_ARGS="-DGGML_CUDA=on -DCMAKE_CUDA_ARCHITECTURES=120" /root/venvs/m1/bin/pip install --upgrade pip && CMAKE_ARGS="-DGGML_CUDA=on -DCMAKE_CUDA_ARCHITECTURES=120" /root/venvs/m1/bin/pip install llama-cpp-python
+COPY ai-service /root/recruit_system/ai-service
+RUN cd /root/recruit_system/ai-service/interview/service && /root/venvs/m3/bin/pip install -r requirements-interview.txt
+RUN cd /root/recruit_system/ai-service/matching/service && /root/venvs/m2/bin/pip install -r docker/requirements.lock.txt && /root/venvs/m2/bin/pip install --no-deps -e .
+RUN cd /root/recruit_system/ai-service/extraction && /root/venvs/m1/bin/pip install -r requirements.txt
+COPY infra/gpu-image/start-ai.sh /root/start-ai.sh
+RUN chmod +x /root/start-ai.sh
+EXPOSE 8000 8001 8003
+CMD ["/root/start-ai.sh"]
