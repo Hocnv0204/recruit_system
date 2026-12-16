@@ -26,5 +26,5 @@ jobs:
           file: infra/gpu-image/Dockerfile.ai-all
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/hirelens-ai:develop
-            ghcr.io/${{ github.repository_owner }}/hirelens-ai:${{ github.sha }}
+            ghcr.io/hocnv0204/hirelens-ai:develop
+            ghcr.io/hocnv0204/hirelens-ai:${{ github.sha }}
