@@ -1,38 +1,37 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApplyModal, Button, Can, EmptyNote, JobLogo, SiteHeader } from "../../components/common";
+import { ApplyModal, Button, Can, EmptyNote, JobLogo, LoginPromptModal, SiteHeader } from "../../components/common";
 import { MAX_PAGE_SIZE, jobsApi, matchingApi } from "../../api/client";
 import { savedJobsMock } from "../../api/mock/candidateMock";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { mapJob, mapMatch } from "../../utils/mappers";
 import { pct } from "../../utils/format";
+import { parseJobText } from "../../utils/jobText";
 import type { Job, MatchResult } from "../../types";
 
-function pieces(text: string, splitCommas = false): string[] {
-  const trimmed = text.trim();
-  if (!trimmed) return [];
-  const byLine = trimmed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (byLine.length >= 2) return byLine;
-  if (splitCommas) {
-    const byComma = trimmed.split(",").map((part) => part.trim()).filter(Boolean);
-    if (byComma.length >= 2) return byComma;
-  }
-  return [trimmed];
-}
-
-function TextBlock({ text, splitCommas = false }: { text: string; splitCommas?: boolean }) {
-  const lines = pieces(text, splitCommas);
-  if (lines.length >= 2) {
-    return (
-      <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6, color: "var(--ink-soft)" }}>
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    );
-  }
-  return <p style={{ color: "var(--ink-soft)", whiteSpace: "pre-line" }}>{lines[0]}</p>;
+function TextBlock({ text, title, splitCommas = false }: { text: string; title?: string; splitCommas?: boolean }) {
+  const blocks = parseJobText(text, { title, splitCommas });
+  return (
+    <div className="jd-rich">
+      {blocks.map((b, i) =>
+        b.type === "heading" ? (
+          b.level === 1 ? <h4 key={i} className="jd-h1">{b.text}</h4> : <p key={i} className="jd-h2">{b.text}</p>
+        ) : b.type === "paragraph" ? (
+          <p key={i}>{b.text}</p>
+        ) : (
+          <ul key={i}>
+            {b.items.map((item, j) => (
+              <li key={j}>
+                {item.text}
+                {item.sub.length ? <ul>{item.sub.map((x, k) => <li key={k}>{x}</li>)}</ul> : null}
+              </li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  );
 }
 
 export function CandidateJobDetailPage() {
@@ -47,6 +46,10 @@ export function CandidateJobDetailPage() {
   const [saved, setSaved] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [similar, setSimilar] = useState<Job[]>([]);
+  const [loginPrompt, setLoginPrompt] = useState(false);
+  /** Khách và tài khoản không phải ứng viên xem bản công khai (/jobs/:id). */
+  const isCandidate = user?.accountType === "CANDIDATE";
+  const detailBase = isCandidate ? "/candidate/jobs" : "/jobs";
 
   useEffect(() => {
     if (!job) return;
@@ -129,12 +132,18 @@ export function CandidateJobDetailPage() {
 
   return (
     <>
-      <SiteHeader active="home" mode="candidate" />
+      <SiteHeader active={isCandidate ? "home" : "jobs"} mode={isCandidate ? "candidate" : "public"} />
       <div className="wrap" style={{ paddingTop: 20, paddingBottom: 64, display: "flex", flexDirection: "column", gap: 20 }}>
         <nav aria-label="Breadcrumb" className="small muted row" style={{ gap: 6 }}>
-          <Link to="/candidate">Tổng quan</Link>
-          <span>/</span>
-          <Link to="/candidate/matching">Việc phù hợp</Link>
+          {isCandidate ? (
+            <>
+              <Link to="/candidate">Tổng quan</Link>
+              <span>/</span>
+              <Link to="/candidate/matching">Việc phù hợp</Link>
+            </>
+          ) : (
+            <Link to="/jobs">Việc làm IT</Link>
+          )}
           <span>/</span>
           <span style={{ color: "var(--ink)" }}>{job?.title ?? "Chi tiết"}</span>
         </nav>
@@ -165,9 +174,13 @@ export function CandidateJobDetailPage() {
                     .map((x) => <span key={x}>{x}</span>)}
                 </div>
                 <div className="row" style={{ gap: 10 }}>
-                  <Can perm="CAN_APPLICATIONS:EDIT">
-                    <Button variant="primary" onClick={apply} style={{ flex: "1 1 240px" }}>Ứng tuyển ngay</Button>
-                  </Can>
+                  {user ? (
+                    <Can perm="CAN_APPLICATIONS:EDIT">
+                      <Button variant="primary" onClick={apply} style={{ flex: "1 1 240px" }}>Ứng tuyển ngay</Button>
+                    </Can>
+                  ) : (
+                    <Button variant="primary" onClick={() => setLoginPrompt(true)} style={{ flex: "1 1 240px" }}>Ứng tuyển ngay</Button>
+                  )}
                   {user?.accountType === "CANDIDATE" ? (
                     <Button variant="ghost" disabled={saveBusy} onClick={() => void toggleSave()}>
                       {saved ? "Đã lưu ✓" : "Lưu tin"}
@@ -214,7 +227,7 @@ export function CandidateJobDetailPage() {
                 {sections.map((sec) => (
                   <section key={sec.title}>
                     <h3 style={{ marginBottom: 10 }}>{sec.title}</h3>
-                    <TextBlock text={sec.text} splitCommas={sec.commas} />
+                    <TextBlock text={sec.text} title={sec.title} splitCommas={sec.commas} />
                   </section>
                 ))}
                 {job.requiredSkills.length + job.preferredSkills.length > 0 ? (
@@ -250,7 +263,7 @@ export function CandidateJobDetailPage() {
                 <section className="card stack" style={{ gap: 0 }}>
                   <h4 style={{ marginBottom: 6 }}>Việc làm tương tự</h4>
                   {similar.map((s) => (
-                    <Link key={s.id} to={`/candidate/jobs/${s.id}`}
+                    <Link key={s.id} to={`${detailBase}/${s.id}`}
                       style={{ display: "flex", gap: 12, padding: "12px 0", borderTop: "1px solid var(--line)", color: "inherit" }}>
                       <span className="logo logo-sm">{s.logo}</span>
                       <div style={{ minWidth: 0 }}>
@@ -262,7 +275,11 @@ export function CandidateJobDetailPage() {
                   ))}
                 </section>
               ) : null}
-              <Link to="/candidate/matching" className="btn btn-g">← Quay lại việc phù hợp</Link>
+              {isCandidate ? (
+                <Link to="/candidate/matching" className="btn btn-g">← Quay lại việc phù hợp</Link>
+              ) : (
+                <Link to="/jobs" className="btn btn-g">← Quay lại danh sách việc làm</Link>
+              )}
             </aside>
           </div>
         )}
@@ -274,6 +291,9 @@ export function CandidateJobDetailPage() {
           onClose={() => setApplying(false)}
           onApplied={() => { setApplying(false); toast("Đã gửi đơn. Nhà tuyển dụng sẽ nhận được thông báo."); }}
         />
+      ) : null}
+      {loginPrompt && job ? (
+        <LoginPromptModal jobTitle={job.title} redirect={`/candidate/jobs/${job.id}`} onClose={() => setLoginPrompt(false)} />
       ) : null}
     </>
   );

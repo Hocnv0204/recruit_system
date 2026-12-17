@@ -5,6 +5,8 @@ import recruit.demo.storage.ObjectKeys;
 import recruit.demo.storage.StorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.Pageable;
+import recruit.demo.dto.PageResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -268,6 +270,27 @@ public class CompanyServiceImpl implements CompanyService {
 
     @Override
     @Transactional(readOnly = true)
+    public PageResponse<CompanyDto> listAdmin(String status, String q, String city, String industry, Pageable pageable) {
+        return PageResponse.toPageResponse(companyRepository.searchAdmin(parseStatusOrNull(status), blankToNull(city),
+                blankToNull(industry), blankToNull(q), pageable), c -> toDto(c, null));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> adminCounts(String q) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String key : List.of("ALL", "PENDING", "ACTIVE", "REJECTED", "LOCKED")) counts.put(key, 0L);
+        for (Object[] row : companyRepository.countAdmin(null, null, null, blankToNull(q))) {
+            String key = ((CompanyStatus) row[0]).name();
+            long count = ((Number) row[1]).longValue();
+            counts.put("ALL", counts.get("ALL") + count);
+            if (counts.containsKey(key)) counts.put(key, count);
+        }
+        return counts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public CompanyDto getAdmin(Integer id) {
         return toDto(requireCompany(id), null);
     }
@@ -405,8 +428,8 @@ public class CompanyServiceImpl implements CompanyService {
                 name,
                 legalName,
                 initials(name),
-                firstNonBlank(c.getIndustry(), "Công nghệ thông tin"),
-                firstNonBlank(c.getCompanySize(), "50–100 NV"),
+                orEmpty(c.getIndustry()),
+                orEmpty(c.getCompanySize()),
                 firstNonBlank(c.getCity(), deriveCity(firstNonBlank(c.getOfficeAddress(), c.getAddress()))),
                 firstNonBlank(c.getTagline(), c.getShortBio()),
                 firstNonBlank(c.getDescription(), c.getShortBio()),
@@ -417,7 +440,7 @@ public class CompanyServiceImpl implements CompanyService {
                 firstNonBlank(c.getWorkingDays(), "Thứ 2 – Thứ 6"),
                 firstNonBlank(c.getOvertimePolicy(), "Không OT"),
                 firstNonBlank(c.getOfficeAddress(), c.getAddress(), c.getHeadquarters()),
-                firstNonBlank(c.getCompanyType(), "Product"),
+                orEmpty(c.getCompanyType()),
                 openJobs,
                 c.getStatus(),
                 c.getSubmittedAt() != null ? c.getSubmittedAt() : c.getCreatedAt(),

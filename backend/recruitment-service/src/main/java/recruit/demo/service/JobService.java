@@ -12,6 +12,8 @@ import java.util.Map;
 public interface JobService {
     PageResponse<JobDtos.JobResponse> list(String keyword, String city, String status, Pageable pageable);
     PageResponse<JobDtos.JobResponse> list(String keyword, String city, String status, BigDecimal minSalary, Pageable pageable);
+    PageResponse<JobDtos.JobResponse> list(String keyword, String city, String status, BigDecimal minSalary,
+                                           String level, String workType, Pageable pageable);
     PageResponse<JobDtos.JobResponse> companyJobs(int companyId, Pageable pageable);
     List<JobDtos.JobResponse> similar(Integer id);
     JobDtos.JobResponse getById(Integer id);
@@ -24,8 +26,12 @@ public interface JobService {
     JobDtos.JobResponse updateStatus(Integer id, String statusRaw);
     JobDtos.JobResponse renew(Integer id, LocalDateTime newDeadline);
     PageResponse<JobDtos.JobResponse> myJobs(Pageable pageable);
+    PageResponse<JobDtos.JobResponse> myJobs(String status, String keyword, Pageable pageable);
+    Map<String, Long> myJobCounts(String keyword);
 
     PageResponse<JobDtos.JobResponse> adminList(String status, Integer companyId, String keyword, Pageable pageable);
+    Map<String, Long> adminCounts(Integer companyId, String keyword);
+    List<Map<String, Object>> adminCompanyOptions();
     Map<Integer, JobDtos.JobLockStateDto> adminLockStates();
     JobDtos.JobLockStateDto lockJob(Integer id, String reason, String note);
     void unlockJob(Integer id);

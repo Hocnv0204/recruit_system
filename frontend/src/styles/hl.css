@@ -81,8 +81,9 @@ textarea.input{height:auto;min-height:110px;padding:10px 12px;resize:vertical;li
 .search .btn{min-height:52px;padding:0 28px;font-size:15px}
 
 /* tabs */
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
-.tab{padding:12px 14px;font-weight:600;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;background:none;border-top:0;border-left:0;border-right:0;cursor:pointer;font-family:var(--font-body)}
+/* Đường kẻ dưới vẽ bằng inset shadow để tab không phải tràn -1px (tràn làm hiện thanh cuộn dọc thừa). */
+.tabs{display:flex;gap:4px;box-shadow:inset 0 -1px 0 var(--line);overflow-x:auto;overflow-y:hidden}
+.tab{padding:12px 14px;font-weight:600;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;background:none;border-top:0;border-left:0;border-right:0;cursor:pointer;font-family:var(--font-body)}
 .tab-on{color:var(--ink);border-bottom-color:var(--brand)}
 .count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--sky);font-size:11.5px;font-weight:700;margin-left:6px;color:var(--ink-soft)}
 
@@ -92,6 +93,12 @@ textarea.input{height:auto;min-height:110px;padding:10px 12px;resize:vertical;li
 .tbl th{text-align:left;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
 .tbl td{padding:14px;border-bottom:1px solid var(--line);vertical-align:middle}
 .tbl tr:last-child td{border-bottom:0}
+/* Bảng người dùng quản trị: 7 cột, cho cuộn ngang thay vì bóp chữ xuống nhiều dòng. */
+.admin-users-tbl{min-width:1180px}
+.admin-users-tbl th,.admin-users-tbl td.small{white-space:nowrap}
+.admin-users-tbl td:first-child{min-width:240px}
+.admin-users-tbl td:nth-child(3){white-space:normal;min-width:140px}
+.admin-users-tbl td .badge{white-space:nowrap}
 
 /* app shell */
 .app{display:flex;flex-wrap:wrap;align-items:stretch;min-height:100%}
@@ -393,3 +400,40 @@ button.tag{cursor:pointer;font-family:var(--font-body)}
 @media (min-width: 1100px) {
   .cv-import-result-jobs { max-width: 280px; }
 }
+
+/* Ô nhập dài tự giãn theo nội dung (không hiện thanh cuộn); quá 70% màn hình mới cuộn.
+   Trình duyệt chưa hỗ trợ field-sizing dùng phương án JS trong utils/autoGrowTextarea.ts. */
+textarea.input,textarea.cvu-input{field-sizing:content;max-height:70vh;overflow-y:auto}
+textarea.cvu-input{min-height:calc(3lh + 22px)}
+
+/* Khung tóm tắt việc làm: chỉ hiện vài dòng đầu của mô tả, xem đầy đủ ở trang chi tiết. */
+.job-sum-desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden;overflow-wrap:anywhere}
+
+/* Đang mở popup (role=dialog, aria-modal): khoá cuộn trang phía sau để chỉ còn một thanh cuộn của popup. */
+html:has([aria-modal="true"]),html:has([aria-modal="true"]) body{overflow:hidden}
+
+/* Mô tả việc làm có cấu trúc (utils/jobText.ts): tiêu đề mục, đoạn văn, danh sách lồng nhau. */
+.jd-rich{display:flex;flex-direction:column;gap:10px;color:var(--ink-soft);line-height:1.65;max-width:72ch}
+.jd-rich p{margin:0}
+.jd-rich .jd-h1{margin:14px 0 2px;color:var(--ink);font-size:17px}
+.jd-rich .jd-h2{margin-top:6px;color:var(--ink);font-weight:650}
+.jd-rich > :first-child{margin-top:0}
+.jd-rich ul{margin:0;padding-left:22px;display:grid;gap:6px}
+.jd-rich li::marker{color:var(--brand)}
+.jd-rich li ul{margin-top:6px;gap:4px;list-style:circle}
+
+.list-loading{opacity:.55;pointer-events:none;transition:opacity .2s ease}
+
+/* Cột trái màn đăng nhập / đăng ký: ảnh nền phủ kín, gradient tối (đậm ở dưới cho chữ, nhẹ ở trên cho logo). */
+.auth-split-aside-photo{background:
+  linear-gradient(180deg,rgba(28,24,21,.72) 0%,rgba(28,24,21,.30) 22%,rgba(28,24,21,.55) 50%,rgba(28,24,21,.94) 78%,rgba(28,24,21,.97) 100%),
+  var(--auth-photo) center/cover no-repeat,var(--ink)}
+.auth-split-aside-photo h1,.auth-split-aside-photo li,.auth-split-aside-photo p{text-shadow:0 1px 2px rgba(0,0,0,.35)}
+/* Hai cột cạnh nhau: cột trái cao đúng một màn hình và đứng yên khi form dài cuộn, để ảnh + tiêu đề luôn trong khung nhìn. */
+@media (min-width:961px){.auth-split{align-items:flex-start}.auth-split-aside{position:sticky;top:0;height:100vh;overflow:hidden;gap:28px;padding-top:40px;padding-bottom:32px}}
+/* Danh sách lợi ích ở cột trái: dấu ✓ đầu dòng để dễ quét. */
+.auth-split-aside li{position:relative;padding-left:28px}
+.auth-split-aside li::before{content:"";position:absolute;left:2px;top:.35em;width:14px;height:8px;border-left:2px solid #8fd19e;border-bottom:2px solid #8fd19e;transform:rotate(-45deg)}
+/* Khối chữ nằm sát đáy (vùng gradient tối nhất), phần trên để lộ ảnh. */
+.auth-split-aside-photo{justify-content:flex-start}
+.auth-split-aside-photo > div{margin-top:auto}

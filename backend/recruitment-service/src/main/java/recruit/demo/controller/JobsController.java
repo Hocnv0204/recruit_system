@@ -27,11 +27,14 @@ public class JobsController {
             @RequestParam(required = false) String location,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) BigDecimal minSalary,
+            @RequestParam(required = false) String level,
+            @RequestParam(required = false) String workType,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         String cityOrLocation = city != null ? city : location;
-        return BaseResponse.success(jobService.list(keyword, cityOrLocation, status, minSalary, Paging.of(page, size)));
+        return BaseResponse.success(jobService.list(keyword, cityOrLocation, status, minSalary, level, workType,
+                Paging.of(page, size)));
     }
 
     @GetMapping("/moderation")
@@ -56,10 +59,18 @@ public class JobsController {
     @GetMapping("/mine")
     @PreAuthorize("hasAnyAuthority('COM_JOBS:VIEW', 'COM_HOME:VIEW', 'COM_MATCHING:VIEW')")
     public BaseResponse<PageResponse<JobDtos.JobResponse>> myJobs(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "10") int size
     ) {
-        return BaseResponse.success(jobService.myJobs(Paging.of(page, size)));
+        return BaseResponse.success(jobService.myJobs(status, keyword, Paging.of(page, size)));
+    }
+
+    @GetMapping("/mine/counts")
+    @PreAuthorize("hasAnyAuthority('COM_JOBS:VIEW', 'COM_HOME:VIEW', 'COM_MATCHING:VIEW')")
+    public BaseResponse<java.util.Map<String, Long>> myJobCounts(@RequestParam(required = false) String keyword) {
+        return BaseResponse.success(jobService.myJobCounts(keyword));
     }
 
     @GetMapping("/{id}/similar")
