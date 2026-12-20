@@ -583,14 +583,6 @@ export interface ApplicationMatchMock {
   missingSkills: string[];
 }
 
-export interface ApplicationInterviewMock {
-  completedAt: string;
-  questionCount: number;
-  durationMinutes: number;
-  overallScore: number;
-  topics: { name: string; score: number }[];
-}
-
 export interface ApplicationHistoryItem {
   statusLabel: string;
   timestamp: string;
@@ -606,8 +598,8 @@ export interface ApplicationDetailMock {
   hasCvFile?: boolean;
   cvFileName?: string | null;
   cv: ApplicationCvMock;
-  match: ApplicationMatchMock;
-  interview: ApplicationInterviewMock | null;
+  /** null: chưa được ghép điểm. */
+  match: ApplicationMatchMock | null;
   history: ApplicationHistoryItem[];
 }
 
@@ -645,16 +637,7 @@ function toDetailMockFromDto(dto: ApplicationDetailDto): ApplicationDetailMock {
       matchedSkills: dto.cv.matchedSkills ?? [],
       otherSkills: dto.cv.otherSkills ?? [],
     },
-    match: dto.match ?? {
-      overallPercent: 0,
-      breakdown: [
-        { label: "Ngữ nghĩa / Chức danh", percent: 0 },
-        { label: "Kỹ năng", percent: 0 },
-        { label: "Kinh nghiệm", percent: 0 },
-      ],
-      missingSkills: [],
-    },
-    interview: null,
+    match: dto.match ?? null,
     history: (dto.history ?? []).map((h) => ({
       statusLabel: h.statusLabel,
       timestamp: formatShortTimestamp(h.timestamp),
