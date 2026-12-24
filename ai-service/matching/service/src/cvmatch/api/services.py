@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import asdict, dataclass
+from threading import Thread
 from typing import Any
 from uuid import uuid4
 
@@ -11,7 +13,7 @@ from cvmatch.api.logjson import Timer, log_event
 from cvmatch.api.rwlock import RWLock
 from cvmatch.api.warmup import warm_models
 from cvmatch.core.config import AppConfig, load_config
-from cvmatch.core.db import connect, db_url
+from cvmatch.core.db import db_url, open_pool
 from cvmatch.core.kb.snapshot import KBSnapshot
 from cvmatch.core.kb.store import load_snapshot_db
 from cvmatch.core.models import Encoder, FakeEncoder, get_encoder
@@ -21,8 +23,8 @@ from cvmatch.ingest.cv.adapter import unwrap_envelope
 from cvmatch.ingest.cv.record import CvContext
 from cvmatch.ingest.cv.service import CvIngestor, IngestOutcome, delete_cv
 from cvmatch.ingest.jd.pipeline import JdIngestor, JdOutcome, set_jd_status
-from cvmatch.rerank.v2 import load_criteria
-from cvmatch.rerank.v2.run import PairResult, rerank_cv_to_jds, rerank_jd_to_cvs
+from cvmatch.rerank.v2 import bertscore_core, load_criteria
+from cvmatch.rerank.v2.run import PairResult, prewarm_tokens, rerank_cv_to_jds, rerank_jd_to_cvs
 from cvmatch.rerank.v2.schema import ALL_FEATURES
 from cvmatch.retrieve.v2 import QueryNotFound
 
@@ -63,6 +65,7 @@ class Services:
     def __init__(self, cfg: AppConfig, *, url: str | None = None, encoder: Encoder | None = None,
                  snapshot: KBSnapshot | None = None, hmac_key: str | None = None):
         self.url = url or db_url()
+        self.pool = open_pool(self.url)
         self.lock = RWLock()
         with self.connect() as conn:
             self.snapshot = snapshot or load_snapshot_db(conn, cfg.ontology_version)
@@ -76,7 +79,8 @@ class Services:
                   **self.timings)
 
     def connect(self):
-        return connect(self.url)
+        """Muon mot ket noi tu pool; ra khoi `with` thi tra lai, khong dong."""
+        return self.pool.connection()
 
     def __enter__(self) -> "Services":
         return self
@@ -85,12 +89,29 @@ class Services:
         self.close()
 
     def close(self) -> None:
-        pass  # Moi thao tac tu dong dong ket noi cua no.
+        self.pool.close()
+
+    def prewarm(self, **ids) -> None:
+        """Nap token vao bo nho o luong nen; khong lam gi khi `CVMATCH_TOKEN_CACHE` tat."""
+        if bertscore_core.TOKENS.size <= 0:
+            return
+
+        def run():
+            try:
+                with Timer() as t:
+                    n = prewarm_tokens(self.url, self.cfg, **ids)
+                log_event("prewarm_tokens", n=n, duration_s=t.s)
+            except Exception:       # chi la tang toc: loi thi request tu doc DB nhu thuong
+                logging.getLogger(__name__).warning("prewarm tokens loi", exc_info=True)
+
+        Thread(target=run, name="prewarm-tokens", daemon=True).start()
 
     def ingest_cvs(self, items: list[tuple[str, Any]], *, batch_size: int = 32) -> list[IngestOutcome]:
         with self.lock.write(), self.connect() as conn, Timer() as t:
             out = CvIngestor(conn, self.ctx, self.encoder, batch_size=batch_size).ingest_many(items)
         log_event("ingest_cv", n=len(items), ok=sum(o.status == "ok" for o in out), duration_s=t.s)
+        if fresh := [o.cv_id for o in out if o.status == "ok"]:
+            self.prewarm(cv_ids=fresh)
         return out
 
     def ingest_cv(self, raw: Any, source: str = "api") -> IngestOutcome:
@@ -99,6 +120,7 @@ class Services:
     def delete_cv(self, cv_id: str) -> bool:
         with self.lock.write(), self.connect() as conn:
             ok = delete_cv(conn, cv_id)
+        bertscore_core.TOKENS.drop(cv_id)
         log_event("delete_cv", cv_id=cv_id, found=ok)
         return ok
 
@@ -120,6 +142,8 @@ class Services:
         with self.lock.write(), self.connect() as conn, Timer() as t:
             out = JdIngestor(conn, self.ctx, self.encoder).ingest_one(raw, source)
         log_event("ingest_jd", jd_id=out.jd_id, version=out.version, status=out.status, duration_s=t.s)
+        if out.status == "ok":
+            self.prewarm(jd_ids=[out.jd_id])
         return out
 
     def set_jd_status(self, jd_id: str, status: str) -> int | None:
